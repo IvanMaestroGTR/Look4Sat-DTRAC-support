@@ -44,6 +44,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,7 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rtbishop.look4sat.core.domain.model.RCSettings
 import com.rtbishop.look4sat.core.domain.model.RadioControlSettings
+import com.rtbishop.look4sat.core.data.framework.DtracScanner
 import com.rtbishop.look4sat.core.domain.model.Constants
 import com.rtbishop.look4sat.core.domain.source.NetworkResult
 import com.rtbishop.look4sat.core.domain.source.Sources
@@ -697,6 +701,7 @@ fun RadioControlDialog(
     onSave: (RadioControlSettings) -> Unit
 ) {
     val padding = LocalSpacing.current.large
+    val context = androidx.compose.ui.platform.LocalContext.current
     val enabled = rememberSaveable { mutableStateOf(initialSettings.enabled) }
     val radioModel = rememberSaveable { mutableStateOf(initialSettings.radioModel) }
     val splitMode = rememberSaveable { mutableStateOf(initialSettings.splitMode) }
@@ -706,9 +711,17 @@ fun RadioControlDialog(
     val rxName = rememberSaveable { mutableStateOf(initialSettings.rxRadioName) }
     val baudRate = rememberSaveable { mutableIntStateOf(initialSettings.baudRate) }
     val selectingFor = rememberSaveable { mutableStateOf("") } // "tx", "rx", or ""
+    val bleDevices = remember { mutableStateListOf<Pair<String, String>>() }
+    val isDtrac = radioModel.value == RadioControlSettings.MODEL_DTRAC
+    LaunchedEffect(selectingFor.value, isDtrac) {
+        if (isDtrac && selectingFor.value == "tx") {
+            bleDevices.clear()
+            bleDevices.addAll(DtracScanner.scan(context))
+        }
+    }
 
     val isIcom = radioModel.value == RadioControlSettings.MODEL_ICOM_IC705
-    val isSingleRadio = isIcom && splitMode.value
+    val isSingleRadio = isDtrac || (isIcom && splitMode.value)
 
     // Reset split mode when switching away from IC-705
     if (!isIcom && splitMode.value) splitMode.value = false
@@ -837,13 +850,15 @@ fun RadioControlDialog(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                if (pairedBluetoothDevices.isEmpty()) {
+                val availableDevices = if (isDtrac) bleDevices.toList() else pairedBluetoothDevices
+                if (availableDevices.isEmpty()) {
                     Text(
-                        "No paired devices found. Pair your BT adapter in Android Bluetooth settings first.",
+                        if (isDtrac) "No DTrac BLE device found. Keep the radio advertising and try again."
+                        else "No paired devices found. Pair your BT adapter in Android Bluetooth settings first.",
                         fontSize = 13.sp
                     )
                 } else {
-                    pairedBluetoothDevices.forEach { (name, address) ->
+                    availableDevices.forEach { (name, address) ->
                         androidx.compose.material3.Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -876,6 +891,7 @@ fun RadioControlDialog(
                 Spacer(modifier = Modifier.height(6.dp))
             }
 
+            if (!isDtrac) {
             Text("Baud Rate:", fontWeight = FontWeight.Medium)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -900,6 +916,7 @@ fun RadioControlDialog(
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
+            }
         }
     }
 }
@@ -908,6 +925,7 @@ private fun compactRadioModelLabel(model: String): String = when (model) {
     RadioControlSettings.MODEL_YAESU_FT817 -> "FT-817/818"
     RadioControlSettings.MODEL_YAESU_FT857 -> "FT-857/897"
     RadioControlSettings.MODEL_ICOM_IC705 -> "IC-705"
+    RadioControlSettings.MODEL_DTRAC -> "DTrac BLE"
     else -> model
 }
 
