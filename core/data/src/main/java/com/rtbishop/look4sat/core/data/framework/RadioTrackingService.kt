@@ -325,7 +325,7 @@ class RadioTrackingService(
         // DTrac stores RX and TX in one radio state and must be updated atomically.
         val isDtrac = settingsRepo.radioControlSettings.value.radioModel == RadioControlSettings.MODEL_DTRAC
         if (isDtrac) {
-            radio.setRxTxModes(rxMode ?: "FM", txMode ?: "FM")
+            if (rxMode != null && txMode != null) radio.setRxTxModes(rxMode, txMode)
             _state.update { it.copy(txMode = txMode, rxMode = rxMode, txBaseFrequencyHz = txBase) }
         } else {
         // ── Initial setup sequence ──────────────────────────────────────────
@@ -398,8 +398,11 @@ class RadioTrackingService(
             val v = pos.distanceRate * 1000.0
 
             if (tuningRadio.isNotEmpty()) {
-                // User is tuning — wait for frequency to stabilize
-                val readFreq = if (tuningRadio == "tx") radio.readTxVfoFrequency() else radio.readWorkingFrequency()
+                // User is tuning — wait for frequency to stabilize.
+                val dtracFrequencies = if (isDtrac) radio.readRxTxFrequencies() else null
+                val readFreq = if (isDtrac) {
+                    if (tuningRadio == "tx") dtracFrequencies?.second else dtracFrequencies?.first
+                } else if (tuningRadio == "tx") radio.readTxVfoFrequency() else radio.readWorkingFrequency()
                 if (readFreq != null) {
                     if (kotlin.math.abs(readFreq - lastReadFreq) <= 20) stableCount++
                     else { stableCount = 0; lastReadFreq = readFreq }
@@ -429,24 +432,25 @@ class RadioTrackingService(
                     }
                 }
             } else {
-                // Detect manual dial changes
-                if (txBaseFreq != null && lastSetTxFreq > 0.0) {
-                    val readTx = radio.readTxVfoFrequency()
-                    if (readTx != null && kotlin.math.abs(readTx - lastSetTxFreq) >= 20.0) {
-                        tuningRadio  = "tx"
-                        lastReadFreq = readTx
-                        stableCount  = 0
-                        Log.i(tag, "Split TX tuning detected (read=${readTx}, lastSet=$lastSetTxFreq)")
-                    }
+                // Detect manual dial changes.
+                val dtracFrequencies = if (isDtrac) radio.readRxTxFrequencies() else null
+                val readTx = if (isDtrac) dtracFrequencies?.second else radio.readTxVfoFrequency()
+                val readRx = if (isDtrac) dtracFrequencies?.first else radio.readWorkingFrequency()
+                if (txBaseFreq != null && lastSetTxFreq > 0.0 && readTx != null &&
+                    kotlin.math.abs(readTx - lastSetTxFreq) >= 20.0
+                ) {
+                    tuningRadio  = "tx"
+                    lastReadFreq = readTx
+                    stableCount  = 0
+                    Log.i(tag, "Split TX tuning detected (read=$readTx, lastSet=$lastSetTxFreq)")
                 }
-                if (tuningRadio.isEmpty() && lastSetRxFreq > 0.0) {
-                    val readRx = radio.readWorkingFrequency()
-                    if (readRx != null && kotlin.math.abs(readRx - lastSetRxFreq) >= 20.0) {
-                        tuningRadio  = "rx"
-                        lastReadFreq = readRx
-                        stableCount  = 0
-                        Log.i(tag, "Split RX tuning detected (read=${readRx}, lastSet=$lastSetRxFreq)")
-                    }
+                if (tuningRadio.isEmpty() && lastSetRxFreq > 0.0 && readRx != null &&
+                    kotlin.math.abs(readRx - lastSetRxFreq) >= 20.0
+                ) {
+                    tuningRadio  = "rx"
+                    lastReadFreq = readRx
+                    stableCount  = 0
+                    Log.i(tag, "Split RX tuning detected (read=$readRx, lastSet=$lastSetRxFreq)")
                 }
             }
 
