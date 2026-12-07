@@ -39,6 +39,11 @@ interface IRadioController {
 
     suspend fun pttOff(): Boolean
 
+    /** Atomic dual-frequency operations for radios with shared RX/TX state (DTrac). */
+    suspend fun setRxTxFrequencies(rxHz: Long, txHz: Long): Boolean = false
+    suspend fun readRxTxFrequencies(): Pair<Long, Long>? = null
+    suspend fun setRxTxModes(rxMode: String, txMode: String): Boolean = false
+
     // ── Extended operations (IC-705 / CI-V) ──────────────────────────────
 
     /**
