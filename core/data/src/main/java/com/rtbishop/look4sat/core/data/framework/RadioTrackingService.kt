@@ -326,6 +326,18 @@ class RadioTrackingService(
         val isDtrac = settingsRepo.radioControlSettings.value.radioModel == RadioControlSettings.MODEL_DTRAC
         if (isDtrac) {
             if (rxMode != null && txMode != null) radio.setRxTxModes(rxMode, txMode)
+            if (txMode?.uppercase() == "FM") {
+                val tone = _state.value.ctcssTone
+                if (tone != null) {
+                    Log.d(tag, "DTrac init: CTCSS TX tone=${tone}Hz")
+                    radio.setCtcssTone(tone)
+                    radio.setCtcssMode(true)
+                } else {
+                    radio.setCtcssMode(false)
+                }
+            } else {
+                radio.setCtcssMode(false)
+            }
             _state.update { it.copy(txMode = txMode, rxMode = rxMode, txBaseFrequencyHz = txBase) }
         } else {
         // ── Initial setup sequence ──────────────────────────────────────────
