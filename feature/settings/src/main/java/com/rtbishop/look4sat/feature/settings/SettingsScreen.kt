@@ -97,6 +97,7 @@ private fun SettingsScreen(uiState: SettingsState, onAction: (SettingsAction) ->
     val permissions = rememberSettingsPermissions(
         sendAction = onAction,
         onBluetoothGranted = { dialogs.bluetooth = true },
+        onRadioBluetoothGranted = { dialogs.radioControl = true },
         onNetworkGranted = { dialogs.network = true }
     )
 
@@ -286,7 +287,7 @@ private fun SettingsScreen(uiState: SettingsState, onAction: (SettingsAction) ->
                 OutputCard(
                     onNetworkClick = permissions.launchNetwork,
                     onBluetoothClick = permissions.launchBluetooth,
-                    onRadioControlClick = { dialogs.radioControl = true }
+                    onRadioControlClick = permissions.launchRadioControl
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -748,6 +749,7 @@ private class SettingsPermissions(
     val launchTleImport: () -> Unit,
     val launchTransceiverImport: () -> Unit,
     val launchBluetooth: () -> Unit,
+    val launchRadioControl: () -> Unit,
     val launchNetwork: () -> Unit
 )
 
@@ -755,6 +757,7 @@ private class SettingsPermissions(
 private fun rememberSettingsPermissions(
     sendAction: (SettingsAction) -> Unit,
     onBluetoothGranted: () -> Unit,
+    onRadioBluetoothGranted: () -> Unit,
     onNetworkGranted: () -> Unit
 ): SettingsPermissions {
     val locationError = stringResource(R.string.prefs_loc_gps_error)
@@ -784,6 +787,11 @@ private fun rememberSettingsPermissions(
         else sendAction(SettingsAction.ShowToast(bluetoothError))
     }
 
+    val radioBluetoothRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.all { it }) onRadioBluetoothGranted()
+        else sendAction(SettingsAction.ShowToast(bluetoothError))
+    }
+
     val networkError = stringResource(R.string.prefs_net_perm_error)
     val networkRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onNetworkGranted()
@@ -804,6 +812,13 @@ private fun rememberSettingsPermissions(
                     bluetoothRequest.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN))
                 } else {
                     bluetoothRequest.launch(arrayOf(Manifest.permission.BLUETOOTH))
+                }
+            },
+            launchRadioControl = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    radioBluetoothRequest.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN))
+                } else {
+                    radioBluetoothRequest.launch(arrayOf(Manifest.permission.BLUETOOTH))
                 }
             },
             launchNetwork = {
