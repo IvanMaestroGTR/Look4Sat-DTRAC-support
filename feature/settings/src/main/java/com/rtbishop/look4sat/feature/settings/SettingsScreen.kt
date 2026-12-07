@@ -818,7 +818,10 @@ private fun rememberSettingsPermissions(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     radioBluetoothRequest.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN))
                 } else {
-                    radioBluetoothRequest.launch(arrayOf(Manifest.permission.BLUETOOTH))
+                    // Android 6–11 requires location permission for BLE scanning.
+                    radioBluetoothRequest.launch(
+                        arrayOf(Manifest.permission.BLUETOOTH, Manifest.permission.ACCESS_FINE_LOCATION)
+                    )
                 }
             },
             launchNetwork = {
