@@ -508,12 +508,17 @@ class RadioTrackingService(
         appScope.launch {
             val tx = txController
             val rx = rxController
-            transponder.uplinkMode?.let { tx?.setMode(it) }
+            val txMode = transponder.uplinkMode
             val rxMode = transponder.downlinkMode
                 ?: transponder.uplinkMode?.let {
                     TransponderMapper.mapUplinkModeToDownlinkMode(it, transponder.isInverted)
                 }
-            rxMode?.let { rx?.setMode(it) }
+            if (settingsRepo.radioControlSettings.value.radioModel == RadioControlSettings.MODEL_DTRAC) {
+                if (txMode != null && rxMode != null) tx?.setRxTxModes(rxMode, txMode)
+            } else {
+                txMode?.let { tx?.setMode(it) }
+                rxMode?.let { rx?.setMode(it) }
+            }
             if (transponder.uplinkMode?.uppercase() == "FM") {
                 _state.value.ctcssTone?.let { tone ->
                     tx?.setCtcssTone(tone)
@@ -569,8 +574,12 @@ class RadioTrackingService(
 
     override fun setMode(txMode: String, rxMode: String) {
         appScope.launch {
-            txController?.setMode(txMode)
-            rxController?.setMode(rxMode)
+            if (settingsRepo.radioControlSettings.value.radioModel == RadioControlSettings.MODEL_DTRAC) {
+                txController?.setRxTxModes(rxMode, txMode)
+            } else {
+                txController?.setMode(txMode)
+                rxController?.setMode(rxMode)
+            }
         }
         _state.update { it.copy(txMode = txMode, rxMode = rxMode) }
     }
