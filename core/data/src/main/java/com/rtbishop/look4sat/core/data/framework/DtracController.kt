@@ -215,6 +215,9 @@ class DtracController(
 
     override suspend fun setCtcssMode(enabled: Boolean): Boolean = false
     override suspend fun setCtcssTone(toneHz: Double): Boolean = false
+    override suspend fun readWorkingFrequency(): Long? = readRxTxFrequencies()?.first
+    override suspend fun readTxVfoFrequency(): Long? = readRxTxFrequencies()?.second
+
     override suspend fun readFrequencyAndMode(): Pair<Long, String>? {
         val frequencies = readRxTxFrequencies() ?: return null
         val modes = readRxTxModes()
