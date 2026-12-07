@@ -43,7 +43,8 @@ class RadioTrackingService(
     private val appScope: CoroutineScope,
     private val bluetoothManager: BluetoothManager,
     private val satelliteRepo: ISatelliteRepo,
-    private val settingsRepo: ISettingsRepo
+    private val settingsRepo: ISettingsRepo,
+    private val appContext: android.content.Context
 ) : IRadioTrackingService {
 
     private val tag = "RadioTracking"
@@ -66,7 +67,8 @@ class RadioTrackingService(
         val txAddr     = rcSettings.txRadioAddress
         val rxAddr     = rcSettings.rxRadioAddress
         val isIcom     = rcSettings.radioModel == RadioControlSettings.MODEL_ICOM_IC705
-        val isSplit    = isIcom && rcSettings.splitMode
+        val isDtrac    = rcSettings.radioModel == RadioControlSettings.MODEL_DTRAC
+        val isSplit    = isDtrac || (isIcom && rcSettings.splitMode)
 
         Log.i(tag, "connectRadios model=${rcSettings.radioModel} split=$isSplit TX=$txAddr RX=$rxAddr")
 
@@ -76,7 +78,7 @@ class RadioTrackingService(
                 _state.update { it.copy(errorMessage = "No radio address configured in Settings") }
                 return
             }
-            val tx = makeController(isIcom, txAddr)
+            val tx = makeController(rcSettings.radioModel, txAddr)
             txController = tx
             rxController = null
             _state.update { it.copy(errorMessage = null) }
@@ -95,7 +97,7 @@ class RadioTrackingService(
                 return
             }
             val tx = makeController(isIcom, txAddr)
-            val rx = makeController(isIcom, rxAddr)
+            val rx = makeController(rcSettings.radioModel, rxAddr)
             txController = tx
             rxController = rx
             _state.update { it.copy(errorMessage = null) }
@@ -117,9 +119,11 @@ class RadioTrackingService(
         }
     }
 
-    private fun makeController(isIcom: Boolean, address: String): IRadioController =
-        if (isIcom) Ic705Controller(bluetoothManager, address)
-        else        Ft817Controller(bluetoothManager, address)
+    private fun makeController(model: String, address: String): IRadioController = when (model) {
+        RadioControlSettings.MODEL_ICOM_IC705 -> Ic705Controller(bluetoothManager, address)
+        RadioControlSettings.MODEL_DTRAC -> DtracController(appContext, bluetoothManager, address)
+        else -> Ft817Controller(bluetoothManager, address)
+    }
 
     override suspend fun disconnectRadios() {
         stopTracking()
