@@ -779,10 +779,8 @@ private fun rememberSettingsPermissions(
     }
 
     val bluetoothError = stringResource(R.string.prefs_bt_perm_error)
-    val bluetoothPerm = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
-        Manifest.permission.BLUETOOTH else Manifest.permission.BLUETOOTH_CONNECT
-    val bluetoothRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) onBluetoothGranted()
+    val bluetoothRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.all { it }) onBluetoothGranted()
         else sendAction(SettingsAction.ShowToast(bluetoothError))
     }
 
@@ -801,7 +799,13 @@ private fun rememberSettingsPermissions(
             },
             launchTleImport = { tleRequest.launch("*/*") },
             launchTransceiverImport = { transceiversRequest.launch("*/*") },
-            launchBluetooth = { bluetoothRequest.launch(bluetoothPerm) },
+            launchBluetooth = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    bluetoothRequest.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN))
+                } else {
+                    bluetoothRequest.launch(arrayOf(Manifest.permission.BLUETOOTH))
+                }
+            },
             launchNetwork = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
                     networkRequest.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
