@@ -96,7 +96,7 @@ class RadioTrackingService(
                 _state.update { it.copy(errorMessage = "No radio addresses configured in Settings") }
                 return
             }
-            val tx = makeController(isIcom, txAddr)
+            val tx = makeController(rcSettings.radioModel, txAddr)
             val rx = makeController(rcSettings.radioModel, rxAddr)
             txController = tx
             rxController = rx
@@ -149,7 +149,8 @@ class RadioTrackingService(
 
         val rcSettings = settingsRepo.radioControlSettings.value
         val isIcom     = rcSettings.radioModel == RadioControlSettings.MODEL_ICOM_IC705
-        val isSplit    = isIcom && rcSettings.splitMode
+        val isDtrac    = rcSettings.radioModel == RadioControlSettings.MODEL_DTRAC
+        val isSplit    = isDtrac || (isIcom && rcSettings.splitMode)
 
         if (isSplit) {
             trackingJob = appScope.launch { runSplitTracking(transponder, txBaseFreqHz) }
@@ -321,6 +322,12 @@ class RadioTrackingService(
         val txBase = initialTxBaseFreqHz ?: txCenter
         Log.i(tag, "IC-705 split setup: txBase=${txBase}Hz rxNominal=${rxNominal}Hz txMode=$txMode rxMode=$rxMode")
 
+        // DTrac stores RX and TX in one radio state and must be updated atomically.
+        val isDtrac = settingsRepo.radioControlSettings.value.radioModel == RadioControlSettings.MODEL_DTRAC
+        if (isDtrac) {
+            radio.setRxTxModes(rxMode ?: "FM", txMode ?: "FM")
+            _state.update { it.copy(txMode = txMode, rxMode = rxMode, txBaseFrequencyHz = txBase) }
+        } else {
         // ── Initial setup sequence ──────────────────────────────────────────
         // Sequence per IC-705: explicitly select VFO, then band → freq → mode.
         // ACK from each command gates the next — no fixed delays needed.
@@ -369,7 +376,8 @@ class RadioTrackingService(
         radio.setSplitMode(enabled = true)
 
         _state.update { it.copy(txMode = txMode, rxMode = rxMode, txBaseFrequencyHz = txBase) }
-        Log.i(tag, "IC-705 split init done — entering tracking loop")
+        }
+        Log.i(tag, if (isDtrac) "DTrac setup done — entering tracking loop" else "IC-705 split init done — entering tracking loop")
 
         // ── Tracking loop with tuning detection ─────────────────────────────
         var lastSetTxFreq = 0.0
@@ -450,17 +458,22 @@ class RadioTrackingService(
             val rxRadioFreq = rxBaseCalc?.let { pos.getDownlinkFreq(it) }
 
             if (radio.isConnected && tuningRadio.isEmpty()) {
-                // Update both VFOs every cycle — no PTT polling needed.
-                // 0x25/00 = active (RX) VFO, 0x25/01 = inactive (TX) VFO.
-                if (rxRadioFreq != null) {
-                    Log.d(tag, "Split loop RX (0x25/00): ${rxRadioFreq}Hz")
-                    radio.setWorkingFrequency(rxRadioFreq)
-                    lastSetRxFreq = rxRadioFreq.toDouble()
-                }
-                if (txRadioFreq != null) {
-                    Log.d(tag, "Split loop TX (0x25/01): ${txRadioFreq}Hz")
-                    radio.setTxVfoFrequency(txRadioFreq)
-                    lastSetTxFreq = txRadioFreq.toDouble()
+                if (isDtrac) {
+                    if (rxRadioFreq != null && txRadioFreq != null) {
+                        radio.setRxTxFrequencies(rxRadioFreq, txRadioFreq)
+                        lastSetRxFreq = rxRadioFreq.toDouble()
+                        lastSetTxFreq = txRadioFreq.toDouble()
+                    }
+                } else {
+                    // IC-705: update both VFOs independently.
+                    if (rxRadioFreq != null) {
+                        radio.setWorkingFrequency(rxRadioFreq)
+                        lastSetRxFreq = rxRadioFreq.toDouble()
+                    }
+                    if (txRadioFreq != null) {
+                        radio.setTxVfoFrequency(txRadioFreq)
+                        lastSetTxFreq = txRadioFreq.toDouble()
+                    }
                 }
             }
 
