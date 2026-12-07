@@ -56,6 +56,7 @@ class DtracController(
     private var ready = CompletableDeferred<Boolean>()
     private var latestFrequencies: Pair<Long, Long>? = null
     private var latestModes: Pair<String, String>? = null
+    private var txToneValue = 0
 
     override var isConnected: Boolean = false
         private set
@@ -213,8 +214,17 @@ class DtracController(
         latestModes
     }
 
-    override suspend fun setCtcssMode(enabled: Boolean): Boolean = false
-    override suspend fun setCtcssTone(toneHz: Double): Boolean = false
+    override suspend fun setCtcssMode(enabled: Boolean): Boolean = ioMutex.withLock {
+        if (!enabled) txToneValue = 0
+        writeFrame(DtracProtocol.setTone(0x00, 0, 0x00, if (enabled) txToneValue else 0))
+    }
+
+    override suspend fun setCtcssTone(toneHz: Double): Boolean = ioMutex.withLock {
+        val value = (toneHz * 10.0).toInt()
+        if (value !in 1..0xFFFF) return@withLock false
+        txToneValue = value
+        writeFrame(DtracProtocol.setTone(0x00, 0, 0x00, txToneValue))
+    }
     override suspend fun readWorkingFrequency(): Long? = readRxTxFrequencies()?.first
     override suspend fun readTxVfoFrequency(): Long? = readRxTxFrequencies()?.second
 
