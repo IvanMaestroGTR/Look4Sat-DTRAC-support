@@ -30,6 +30,7 @@ import com.rtbishop.look4sat.core.data.database.Look4SatDb
 import com.rtbishop.look4sat.core.data.framework.BluetoothReporter
 import com.rtbishop.look4sat.core.data.framework.Ft817Controller
 import com.rtbishop.look4sat.core.data.framework.Ic705Controller
+import com.rtbishop.look4sat.core.data.framework.DtracController
 import com.rtbishop.look4sat.core.data.framework.NetworkReporter
 import com.rtbishop.look4sat.core.data.framework.RadioTrackingService
 import com.rtbishop.look4sat.core.data.repository.AmSatRepository
@@ -118,10 +119,10 @@ class MainContainer(private val context: Context) : IMainContainer {
         val manager  = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
         val settings = settingsRepo.radioControlSettings.value
         val address  = settings.txRadioAddress
-        return if (settings.radioModel == RadioControlSettings.MODEL_ICOM_IC705) {
-            Ic705Controller(manager, address)
-        } else {
-            Ft817Controller(manager, address)
+        return when (settings.radioModel) {
+            RadioControlSettings.MODEL_ICOM_IC705 -> Ic705Controller(manager, address)
+            RadioControlSettings.MODEL_DTRAC -> DtracController(context, manager, address)
+            else -> Ft817Controller(manager, address)
         }
     }
 
