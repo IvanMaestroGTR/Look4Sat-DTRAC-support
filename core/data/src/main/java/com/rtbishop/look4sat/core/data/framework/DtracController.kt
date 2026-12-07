@@ -180,16 +180,16 @@ class DtracController(
     override suspend fun setFrequency(frequencyHz: Long): Boolean = false
     override suspend fun setMode(mode: String): Boolean = false
 
-    suspend fun setRxTxFrequencies(rxHz: Long, txHz: Long): Boolean =
+    override suspend fun setRxTxFrequencies(rxHz: Long, txHz: Long): Boolean =
         ioMutex.withLock { writeFrame(DtracProtocol.setFrequencies(rxHz, txHz)) }
 
-    suspend fun setRxTxModes(rxMode: String, txMode: String): Boolean {
+    override suspend fun setRxTxModes(rxMode: String, txMode: String): Boolean {
         val frame = DtracProtocol.setModes(rxMode, txMode)
         if (frame.isEmpty()) return false
         return ioMutex.withLock { writeFrame(frame) }
     }
 
-    suspend fun readRxTxFrequencies(): Pair<Long, Long>? = ioMutex.withLock {
+    override suspend fun readRxTxFrequencies(): Pair<Long, Long>? = ioMutex.withLock {
         if (!writeFrame(DtracProtocol.readFrequencies())) return@withLock null
         repeat(3) {
             val frame = withTimeoutOrNull(1_500) { incoming.receive() } ?: return@withLock null
