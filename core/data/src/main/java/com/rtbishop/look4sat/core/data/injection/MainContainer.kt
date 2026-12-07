@@ -81,7 +81,7 @@ class MainContainer(private val context: Context) : IMainContainer {
     override val amSatRepo by lazy { AmSatRepository(remoteSource) }
     override val radioTrackingService: IRadioTrackingService by lazy {
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-        RadioTrackingService(appScope, manager, satelliteRepo, settingsRepo)
+        RadioTrackingService(appScope, manager, satelliteRepo, settingsRepo, context)
     }
 
     override fun provideAddToCalendar(): IAddToCalendar = AddToCalendar(context)
