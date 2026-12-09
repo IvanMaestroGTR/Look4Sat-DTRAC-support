@@ -860,7 +860,7 @@ fun RadioControlDialog(
                 val availableDevices = if (isDtrac) bleDevices.toList() else pairedBluetoothDevices
                 if (availableDevices.isEmpty()) {
                     Text(
-                        if (isDtrac) "No nearby BLE devices found. Make sure the Rytera is powered on with DTrac BLE advertising enabled, then scan again."
+                        if (isDtrac) "No nearby BLE devices found. Make sure the device is powered on and Bluetooth LE is enabled, then scan again."
                         else "No paired devices found. Pair your BT adapter in Android Bluetooth settings first.",
                         fontSize = 13.sp
                     )
