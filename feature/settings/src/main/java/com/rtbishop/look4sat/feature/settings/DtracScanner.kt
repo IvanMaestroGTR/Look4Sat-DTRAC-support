@@ -18,7 +18,7 @@ import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Finds DTrac BLE peripherals by the protocol-mandated advertised name prefix. */
+/** Finds nearby BLE peripherals. A DTrac radio may advertise under its manufacturer/model name. */
 @SuppressLint("MissingPermission")
 object DtracScanner {
     suspend fun scan(context: Context, durationMs: Long = 8_000L): List<Pair<String, String>> =
@@ -29,16 +29,19 @@ object DtracScanner {
             val callback = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
                     val device = result.device
-                    val name = if (Build.VERSION.SDK_INT >= 31) {
-                        result.scanRecord?.deviceName ?: device.name
-                    } else {
+                    val advertisedName = result.scanRecord?.deviceName
+                    val name = advertisedName ?: try {
                         @Suppress("DEPRECATION")
-                        result.scanRecord?.deviceName ?: device.name
-                    } ?: return
-                    if (name.startsWith("DTrac")) {
-                        val address = device.address ?: return
-                        found[address] = name to address
+                        device.name
+                    } catch (_: SecurityException) {
+                        null
                     }
+                    val address = device.address ?: return
+                    // Do not filter by name: some DTrac-enabled radios advertise as their
+                    // manufacturer/model (for example, Rytera 6900DMR) rather than "DTrac".
+                    val displayName = name?.takeIf { it.isNotBlank() }
+                        ?: "Unknown BLE device (${address.takeLast(5)})"
+                    found[address] = displayName to address
                 }
 
                 override fun onBatchScanResults(results: MutableList<ScanResult>) {
@@ -53,6 +56,15 @@ object DtracScanner {
             } finally {
                 try { scanner.stopScan(callback) } catch (_: SecurityException) {}
             }
-            found.values.toList()
+            found.values.sortedWith(
+                compareBy<Pair<String, String>> {
+                    val n = it.first.lowercase()
+                    when {
+                        n.contains("rytera") || n.contains("6900") -> 0
+                        n.startsWith("dtrac") -> 1
+                        else -> 2
+                    }
+                }.thenBy { it.first.lowercase() }
+            )
         }
 }
