@@ -55,15 +55,6 @@ object DtracScanner {
             } finally {
                 try { scanner.stopScan(callback) } catch (_: SecurityException) {}
             }
-            found.values.sortedWith(
-                compareBy<Pair<String, String>> {
-                    val n = it.first.lowercase()
-                    when {
-                        n.contains("rytera") || n.contains("6900") -> 0
-                        n.startsWith("dtrac") -> 1
-                        else -> 2
-                    }
-                }.thenBy { it.first.lowercase() }
-            )
+            found.values.sortedBy { it.first.lowercase() }
         }
 }
