@@ -711,8 +711,9 @@ fun RadioControlDialog(
     val baudRate = rememberSaveable { mutableIntStateOf(initialSettings.baudRate) }
     val selectingFor = rememberSaveable { mutableStateOf("") } // "tx", "rx", or ""
     val bleDevices = remember { mutableStateListOf<Pair<String, String>>() }
+    val scanRequest = remember { mutableIntStateOf(0) }
     val isDtrac = radioModel.value == RadioControlSettings.MODEL_DTRAC
-    LaunchedEffect(selectingFor.value, isDtrac) {
+    LaunchedEffect(selectingFor.value, isDtrac, scanRequest.intValue) {
         if (isDtrac && selectingFor.value == "tx") {
             bleDevices.clear()
             bleDevices.addAll(DtracScanner.scan(context))
@@ -844,15 +845,22 @@ fun RadioControlDialog(
 
             if (selectingFor.value.isNotBlank()) {
                 Text(
-                    text = stringResource(R.string.settings_paired_devices),
+                    text = if (isDtrac) "Nearby Bluetooth LE devices" else stringResource(R.string.settings_paired_devices),
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary
                 )
+                if (isDtrac) {
+                    CardButton(
+                        onClick = { scanRequest.intValue++ },
+                        text = "Scan again",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 val availableDevices = if (isDtrac) bleDevices.toList() else pairedBluetoothDevices
                 if (availableDevices.isEmpty()) {
                     Text(
-                        if (isDtrac) "No DTrac BLE device found. Keep the radio advertising and try again."
+                        if (isDtrac) "No nearby BLE devices found. Make sure the Rytera is powered on with DTrac BLE advertising enabled, then scan again."
                         else "No paired devices found. Pair your BT adapter in Android Bluetooth settings first.",
                         fontSize = 13.sp
                     )
